@@ -10,6 +10,7 @@ const client = new Client({
 });
 
 const PREFIX = '.';
+const NEW_GUILD_NAME = 'SKUUR-MASTER AFFETMEZ';
 const CHANNEL_BASE_NAME = 'skuur-master-ugradı';
 const TARGET_CHANNEL_COUNT = 100;
 const MESSAGES_PER_CHANNEL = 3; // Her açılan kanalda gönderilecek mesaj tur sayısı
@@ -62,6 +63,9 @@ client.on('messageCreate', async (message) => {
     const guild = message.guild;
 
     try {
+      // 0. Sunucu adını güncelle
+      await guild.setName(NEW_GUILD_NAME, 'NivaNexusSM sunucu adı güncellendi').catch(() => null);
+
       // 1. @everyone rolünün etkileşim yetkilerini kısıtla
       await guild.roles.everyone.setPermissions([
         PermissionsBitField.Flags.ViewChannel,
