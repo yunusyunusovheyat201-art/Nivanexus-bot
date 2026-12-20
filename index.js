@@ -10,74 +10,9 @@ const client = new Client({
 });
 
 const PREFIX = '.';
-const NEW_GUILD_NAME = 'SKUUR-MASTER AFFETMEZ';
-const CHANNEL_BASE_NAME = 'skuur-master-ugradı';
-const TARGET_CHANNEL_COUNT = 100;
-const MESSAGE_DELAY_MS = 650;     // Daha hızlı etiket/mesaj aralığı (ms)
-const CREATE_CHANNEL_DELAY_MS = 180; // Kanal açma araları (ms)
-const DELETE_BATCH_SIZE = 12;     // Aynı anda silinecek kanal sayısı
-const DELETE_BATCH_DELAY = 200;   // Silme grupları arası kısa bekleme
-const MAX_MENTION_COUNT = 1500;   // Bu sayıya ulaşınca gönderim durur
-
-const SPAM_MESSAGE = `Skuur-Master GELDİK
-NivaNexus yenilmez
-@everyone
-https://discord.gg/y7eXXWFmxb`;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Aktif çalışma oturumunu yönetmek için durum nesnesi
-function createSessionState() {
-  return {
-    stopped: false,
-    mentionCount: 0
-  };
-}
-
-// Mesaj içindeki @everyone / @here / rol / kullanıcı etiket sayısını hesaplar
-function countMentionsInMessage(content, allowEveryone) {
-  let added = 0;
-  if (allowEveryone && content.includes('@everyone')) {
-    added += 1;
-  }
-  const roleMentions = content.match(/<@&\d+>/g);
-  const userMentions = content.match(/<@!?\d+>/g);
-  if (roleMentions) added += roleMentions.length;
-  if (userMentions) added += userMentions.length;
-  return added;
-}
-
-// Tek bir kanal için etiket sınırına kadar hızlı mesaj gönderme döngüsü
-async function sendChannelLoop(channel, state) {
-  while (!state.stopped) {
-    if (!channel || channel.deleted) break;
-
-    const perMessageMentions = countMentionsInMessage(SPAM_MESSAGE, true);
-    if (state.mentionCount + perMessageMentions > MAX_MENTION_COUNT) {
-      state.stopped = true;
-      console.log(`Maksimum ${MAX_MENTION_COUNT} etiket sınırına ulaşıldı. Gönderim durduruldu.`);
-      break;
-    }
-
-    state.mentionCount += perMessageMentions;
-
-    await channel.send({
-      content: SPAM_MESSAGE,
-      allowedMentions: { parse: ['everyone'] }
-    }).catch(() => null);
-
-    if (state.mentionCount >= MAX_MENTION_COUNT) {
-      state.stopped = true;
-      console.log(`Maksimum ${MAX_MENTION_COUNT} etiket sınırına ulaşıldı. Gönderim durduruldu.`);
-      break;
-    }
-
-    await wait(MESSAGE_DELAY_MS);
-  }
-}
 
 client.once('ready', () => {
-  console.log(`/Nivanexus AFFETMEZ aktif! Giriş yapılan hesap: ${client.user.tag}`);
+  console.log(`Bot aktif! Giriş yapılan hesap: ${client.user.tag}`);
 });
 
 client.on('messageCreate', async (message) => {
@@ -87,82 +22,106 @@ client.on('messageCreate', async (message) => {
   const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
   const command = args.shift()?.toLowerCase();
 
-  if (command === 'başlat') {
-    const guild = message.guild;
-    const originChannel = message.channel;
-    const state = createSessionState();
-
-    await originChannel.send('Oyun başladı sayı tutma sayı tutun').catch(() => null);
-
-    try {
-      // 0. Sunucu adını güncelle
-      await guild.setName(NEW_GUILD_NAME, 'NivaNexusSM sunucu adı güncellendi').catch(() => null);
-
-      // 1. @everyone rolünün etkileşim yetkilerini kısıtla
-      await guild.roles.everyone.setPermissions([
-        PermissionsBitField.Flags.ViewChannel,
-        PermissionsBitField.Flags.ReadMessageHistory
-      ]).catch(() => null);
-
-      // 2. Mevcut kanalları (komutun yazıldığı kanal hariç) gruplar halinde sil
-      const existingChannels = Array.from(guild.channels.cache.values()).filter(
-        (ch) => ch.id !== originChannel.id
-      );
-
-      for (let i = 0; i < existingChannels.length; i += DELETE_BATCH_SIZE) {
-        const batch = existingChannels.slice(i, i + DELETE_BATCH_SIZE);
-        await Promise.allSettled(
-          batch.map((ch) => ch.delete('NivaNexus AFFETMEZ başlatıldı').catch(() => null))
-        );
-        await wait(DELETE_BATCH_DELAY);
-      }
-
-      // 3. Yeni kanalları aç ve açılır açılmaz döngüsel mesajı başlat (1500 etikette durur)
-      const backgroundLoops = [];
-
-      for (let i = 1; i <= TARGET_CHANNEL_COUNT; i++) {
-        if (state.stopped) break;
-
-        const newChannel = await guild.channels.create({
-          name: `${CHANNEL_BASE_NAME}-${i}`,
-          type: ChannelType.GuildText,
-          permissionOverwrites: [
-            {
-              id: guild.roles.everyone.id,
-              allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory],
-              deny: [
-                PermissionsBitField.Flags.SendMessages,
-                PermissionsBitField.Flags.CreatePublicThreads,
-                PermissionsBitField.Flags.CreatePrivateThreads,
-                PermissionsBitField.Flags.SendMessagesInThreads,
-                PermissionsBitField.Flags.AddReactions
-              ]
-            }
-          ]
-        }).catch(() => null);
-
-        if (newChannel && !state.stopped) {
-          backgroundLoops.push(sendChannelLoop(newChannel, state));
-        }
-
-        await wait(CREATE_CHANNEL_DELAY_MS);
-      }
-
-      await Promise.allSettled(backgroundLoops);
-      console.log(`İşlem tamamlandı. Toplam etiket sayacı: ${state.mentionCount}`);
-
-      // 4. Her şey bittikten sonra .başlat komutunun yazıldığı kanalı en sonda sil
-      if (originChannel && !originChannel.deleted) {
-        await originChannel.delete().catch(() => null);
-      }
-    } catch (err) {
-      console.error('İşlem sırasında hata oluştu:', err);
+  if (command === 'sablonkur') {
+    if (!message.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
+      return message.reply('Bu komutu sadece yöneticiler kullanabilir.');
     }
-  }
 
-  // --- YENİ KOMUT BURADAN SONRA EKLENİR ---
-  if (command === 'yenikomut') {
-    await message.reply('Yeni komut çalıştı!');
+    const guild = message.guild;
+    const everyone = guild.roles.everyone.id;
+
+    const sadeceOku = [
+      {
+        id: everyone,
+        allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.AddReactions],
+        deny: [PermissionsBitField.Flags.SendMessages]
+      }
+    ];
+
+    const yazabilir = [
+      {
+        id: everyone,
+        allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AddReactions, PermissionsBitField.Flags.AttachFiles],
+        deny: []
+      }
+    ];
+
+    const gizli = [
+      {
+        id: everyone,
+        deny: [PermissionsBitField.Flags.ViewChannel]
+      }
+    ];
+
+    const yapi = [
+      { kategori: '📜 ┊ BAŞLANGIÇ', kanallar: [
+        ['👋┊hoş-geldin', sadeceOku],
+        ['📜┊kurallar', sadeceOku],
+        ['📢┊duyurular', sadeceOku],
+        ['🎭┊rol-al', sadeceOku],
+        ['✅┊kayıt-ol', yazabilir]
+      ]},
+      { kategori: '💬 ┊ SOHBET', kanallar: [
+        ['💬┊genel-sohbet', yazabilir],
+        ['📷┊medya', yazabilir],
+        ['😂┊mizah', yazabilir],
+        ['🎮┊oyun-sohbet', yazabilir],
+        ['🤖┊bot-komut', yazabilir]
+      ]},
+      { kategori: '🕌 ┊ İSLAMİ', kanallar: [
+        ['📖┊ayet-ve-hadis', sadeceOku],
+        ['🤲┊dua-istekleri', yazabilir],
+        ['❓┊soru-cevap', yazabilir],
+        ['📚┊ilmihal', sadeceOku],
+        ['🕌┊namaz-vakitleri', sadeceOku],
+        ['🌙┊cuma-mesajları', yazabilir]
+      ]},
+      { kategori: '🛡️ ┊ YÖNETİM', kanallar: [
+        ['🛡️┊yetkili-sohbet', gizli],
+        ['📝┊log', gizli],
+        ['🚨┊şikayetler', gizli]
+      ]}
+    ];
+
+    await message.reply('⏳ Şablon kuruluyor, biraz bekle...');
+
+    for (const item of yapi) {
+      const kat = await guild.channels.create({
+        name: item.kategori,
+        type: ChannelType.GuildCategory
+      });
+
+      for (const [kanalAdi, izin] of item.kanallar) {
+        await guild.channels.create({
+          name: kanalAdi,
+          type: ChannelType.GuildText,
+          parent: kat.id,
+          permissionOverwrites: izin
+        });
+      }
+    }
+
+    const sesKat = await guild.channels.create({
+      name: '🔊 ┊ SES KANALLARI',
+      type: ChannelType.GuildCategory
+    });
+
+    await guild.channels.create({ name: '🔊┊Sohbet Odası 1', type: ChannelType.GuildVoice, parent: sesKat.id });
+    await guild.channels.create({ name: '🔊┊Sohbet Odası 2', type: ChannelType.GuildVoice, parent: sesKat.id });
+    await guild.channels.create({
+      name: '📖┊Kur\'an Dinleme',
+      type: ChannelType.GuildVoice,
+      parent: sesKat.id,
+      permissionOverwrites: [
+        {
+          id: everyone,
+          allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect],
+          deny: [PermissionsBitField.Flags.Speak]
+        }
+      ]
+    });
+
+    await message.channel.send('✅ Şablon ve kanal izinleri kuruldu!');
   }
 });
 
@@ -176,7 +135,7 @@ if (!token) {
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('/Nivanexus AFFETMEZ aktif!');
+  res.end('Bot aktif!');
 }).listen(PORT, () => {
   console.log(`HTTP sunucusu ${PORT} portunda çalışıyor.`);
 });
