@@ -26,7 +26,6 @@ client.on("messageCreate", async (message) => {
   try {
     const sunucu = message.guild;
 
-    // Aynı isimli fazla rolleri sil, bir tane bırak
     for (const isim of ["Kayıtsız", "Sünni", "Şii", "Kadın", "Erkek"]) {
       const ayniRoller = [...sunucu.roles.cache.filter(r => r.name === isim).values()];
       for (let i = 1; i < ayniRoller.length; i++) {
@@ -40,8 +39,8 @@ client.on("messageCreate", async (message) => {
       return rol;
     }
     const kayitsiz = await rolBulVeyaOlustur("Kayıtsız", 0x808080);
-    await rolBulVeyaOlustur("Sünni", 0x2ecc71);
-    await rolBulVeyaOlustur("Şii", 0x27ae60);
+    const sunni = await rolBulVeyaOlustur("Sünni", 0x2ecc71);
+    const sii = await rolBulVeyaOlustur("Şii", 0x27ae60);
     await rolBulVeyaOlustur("Kadın", 0xe91e63);
     await rolBulVeyaOlustur("Erkek", 0x3498db);
 
@@ -50,17 +49,24 @@ client.on("messageCreate", async (message) => {
     }
 
     const herkes = sunucu.roles.everyone.id;
+    // Kayıtlılar (Sünni/Şii) görür, kayıtsız göremez
     const gizli = [
       { id: herkes, deny: ["ViewChannel"] },
       { id: kayitsiz.id, deny: ["ViewChannel"] },
+      { id: sunni.id, allow: ["ViewChannel", "SendMessages", "Connect", "Speak"] },
+      { id: sii.id, allow: ["ViewChannel", "SendMessages", "Connect", "Speak"] },
     ];
     const sadeceKayitsiz = [
       { id: herkes, deny: ["ViewChannel"] },
       { id: kayitsiz.id, allow: ["ViewChannel", "ReadMessageHistory"], deny: ["SendMessages"] },
+      { id: sunni.id, deny: ["ViewChannel"] },
+      { id: sii.id, deny: ["ViewChannel"] },
     ];
     const sadeceOku = [
+      { id: herkes, deny: ["ViewChannel", "SendMessages"] },
       { id: kayitsiz.id, deny: ["ViewChannel"] },
-      { id: herkes, allow: ["ViewChannel"], deny: ["SendMessages"] },
+      { id: sunni.id, allow: ["ViewChannel"], deny: ["SendMessages"] },
+      { id: sii.id, allow: ["ViewChannel"], deny: ["SendMessages"] },
     ];
 
     async function kategori(isim, izinler) {
@@ -131,7 +137,6 @@ client.on("messageCreate", async (message) => {
   }
 });
 
-// Otorol: yeni gelen üyeye Kayıtsız rolü verilir
 client.on("guildMemberAdd", async (uye) => {
   const rol = uye.guild.roles.cache.find(r => r.name === "Kayıtsız");
   if (!rol) return console.log("Kayıtsız rolü bulunamadı!");
