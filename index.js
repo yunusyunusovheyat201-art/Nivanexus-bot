@@ -1,194 +1,132 @@
-const { Client, GatewayIntentBits, PermissionsBitField, ChannelType } = require('discord.js');
-const http = require('http');
+// ===== ŞABLON KURMA KODU =====
+// Komut: .sablonkur
+// Tüm kanalları siler, rollere dokunmaz, şablonu kurar
 
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ]
-});
-
-const PREFIX = '.';
-const NEW_GUILD_NAME = '313 DECCAL-MASTER AFFETMEZ';
-const CHANNEL_BASE_NAME = '313';
-const TARGET_CHANNEL_COUNT = 100;
-const MESSAGE_DELAY_MS = 1100;      // Mesajlar arası aralıq (1.1 san)
-const DELETE_BATCH_SIZE = 12;       // Eyni anda silinəcək kanal qrupu
-const DELETE_BATCH_DELAY = 150;     // Silmə paketləri arası qısa gözləmə
-const MAX_MENTION_COUNT = 2600;     // 2600 etiketdə dayanır
-const MAX_ROLES_TO_DELETE = 25;     // Maksimum silinəcək rol sayı
-const ROLE_DELETE_DELAY_MS = 350;   // Rollar arası silmə gecikməsi
-
-const SPAM_MESSAGE = `deccal-master GELDİK
-313 yenilmez
-@everyone
-https://discord.gg/asjrdSb3J`;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function createSessionState() {
-  return {
-    stopped: false,
-    mentionCount: 0
-  };
-}
-
-function countMentionsInMessage(content, allowEveryone) {
-  let added = 0;
-  if (allowEveryone && content.includes('@everyone')) {
-    added += 1;
-  }
-  const roleMentions = content.match(/<@&\d+>/g);
-  const userMentions = content.match(/<@!?\d+>/g);
-  if (roleMentions) added += roleMentions.length;
-  if (userMentions) added += userMentions.length;
-  return added;
-}
-
-async function sendChannelLoop(channel, state) {
-  while (!state.stopped) {
-    if (!channel || channel.deleted) break;
-
-    const perMessageMentions = countMentionsInMessage(SPAM_MESSAGE, true);
-    if (state.mentionCount + perMessageMentions > MAX_MENTION_COUNT) {
-      state.stopped = true;
-      console.log(`Maksimum ${MAX_MENTION_COUNT} etiket limitinə çatıldı. Dayandırıldı.`);
-      break;
-    }
-
-    state.mentionCount += perMessageMentions;
-
-    await channel.send({
-      content: SPAM_MESSAGE,
-      allowedMentions: { parse: ['everyone'] }
-    }).catch(() => null);
-
-    if (state.mentionCount >= MAX_MENTION_COUNT) {
-      state.stopped = true;
-      console.log(`Maksimum ${MAX_MENTION_COUNT} etiket limitinə çatıldı. Dayandırıldı.`);
-      break;
-    }
-
-    await wait(MESSAGE_DELAY_MS);
-  }
-}
-
-async function deleteRolesOneByOne(guild, maxRoles) {
-  const me = guild.members.me;
-  if (!me || !me.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
-    return;
-  }
-
-  await guild.roles.fetch().catch(() => null);
-
-  const deletableRoles = Array.from(guild.roles.cache.values())
-    .filter((role) =>
-      role.id !== guild.id &&
-      !role.managed &&
-      role.editable &&
-      role.position < me.roles.highest.position
-    )
-    .slice(0, maxRoles);
-
-  let deletedCount = 0;
-
-  for (const role of deletableRoles) {
-    const ok = await role
-      .delete('313 rol təmizliyi')
-      .then(() => true)
-      .catch(() => false);
-
-    if (ok) deletedCount += 1;
-    await wait(ROLE_DELETE_DELAY_MS);
-  }
-
-  console.log(`Rol silmə bitdi. Silinən: ${deletedCount}/${maxRoles}`);
-}
-
-client.once('ready', () => {
-  console.log(`313 aktif! Giriş: ${client.user.tag}`);
-});
-
-client.on('messageCreate', async (message) => {
+client.on("messageCreate", async (message) => {
   if (message.author.bot || !message.guild) return;
-  if (!message.content.startsWith(PREFIX)) return;
+  if (message.content !== ".sablonkur") return;
+  if (!message.member.permissions.has("Administrator"))
+    return message.reply("Bu komutu sadece yöneticiler kullanabilir.");
 
-  const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
-  const command = args.shift()?.toLowerCase();
+  const sunucu = message.guild;
 
-  if (command === 'başlat') {
-    const guild = message.guild;
-    const state = createSessionState();
-
-    try {
-      await Promise.allSettled([
-        guild.setName(NEW_GUILD_NAME, '313 ad yeniləmə').catch(() => null),
-        guild.roles.everyone.setPermissions([
-          PermissionsBitField.Flags.ViewChannel,
-          PermissionsBitField.Flags.ReadMessageHistory
-        ]).catch(() => null),
-        deleteRolesOneByOne(guild, MAX_ROLES_TO_DELETE)
-      ]);
-
-      const existingChannels = Array.from(guild.channels.cache.values());
-      for (let i = 0; i < existingChannels.length; i += DELETE_BATCH_SIZE) {
-        const batch = existingChannels.slice(i, i + DELETE_BATCH_SIZE);
-        await Promise.allSettled(
-          batch.map((ch) => ch.delete('313').catch(() => null))
-        );
-        await wait(DELETE_BATCH_DELAY);
-      }
-
-      const backgroundLoops = [];
-
-      for (let i = 1; i <= TARGET_CHANNEL_COUNT; i++) {
-        if (state.stopped) break;
-
-        const newChannel = await guild.channels.create({
-          name: `${CHANNEL_BASE_NAME}-${i}`,
-          type: ChannelType.GuildText,
-          permissionOverwrites: [
-            {
-              id: guild.roles.everyone.id,
-              allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory],
-              deny: [
-                PermissionsBitField.Flags.SendMessages,
-                PermissionsBitField.Flags.CreatePublicThreads,
-                PermissionsBitField.Flags.CreatePrivateThreads,
-                PermissionsBitField.Flags.SendMessagesInThreads,
-                PermissionsBitField.Flags.AddReactions
-              ]
-            }
-          ]
-        }).catch(() => null);
-
-        if (newChannel && !state.stopped) {
-          backgroundLoops.push(sendChannelLoop(newChannel, state));
-        }
-
-        await wait(200);
-      }
-
-      await Promise.allSettled(backgroundLoops);
-      console.log(`Tamamlandı. Toplam etiket: ${state.mentionCount}`);
-    } catch (err) {
-      console.error('Xəta:', err);
-    }
+  // Roller (varsa dokunmaz, yoksa oluşturur)
+  async function rolBulVeyaOlustur(isim, renk) {
+    let rol = sunucu.roles.cache.find(r => r.name === isim);
+    if (!rol) rol = await sunucu.roles.create({ name: isim, color: renk });
+    return rol;
   }
+  const kayitsiz = await rolBulVeyaOlustur("Kayıtsız", 0x808080);
+  await rolBulVeyaOlustur("Sünni", 0x2ecc71);
+  await rolBulVeyaOlustur("Şii", 0x27ae60);
+  await rolBulVeyaOlustur("Kadın", 0xe91e63);
+  await rolBulVeyaOlustur("Erkek", 0x3498db);
+
+  // Tüm kanalları sil
+  for (const kanal of [...sunucu.channels.cache.values()]) {
+    await kanal.delete().catch(() => {});
+  }
+
+  const herkes = sunucu.roles.everyone.id;
+  // Kayıtsız göremez, kayıtlı görür
+  const gizli = [
+    { id: herkes, deny: ["ViewChannel"] },
+    { id: kayitsiz.id, deny: ["ViewChannel"] },
+  ];
+  // Sadece kayıtsız görür
+  const sadeceKayitsiz = [
+    { id: herkes, deny: ["ViewChannel"] },
+    { id: kayitsiz.id, allow: ["ViewChannel", "ReadMessageHistory"], deny: ["SendMessages"] },
+  ];
+  const sadeceOku = [
+    ...gizli,
+    { id: herkes, allow: ["ViewChannel"], deny: ["SendMessages"] },
+  ];
+
+  async function kategori(isim, izinler) {
+    return sunucu.channels.create({ name: isim, type: 4, permissionOverwrites: izinler });
+  }
+  async function yazi(isim, kat, izinler) {
+    return sunucu.channels.create({ name: isim, type: 0, parent: kat.id, permissionOverwrites: izinler });
+  }
+  async function ses(isim, kat) {
+    return sunucu.channels.create({ name: isim, type: 2, parent: kat.id, permissionOverwrites: gizli, bitrate: 96000 });
+  }
+
+  // KAYIT
+  const katKayit = await kategori("📝 ┊ KAYIT", sadeceKayitsiz);
+  const kayitOl = await yazi("📝┊kayıt-ol", katKayit, sadeceKayitsiz);
+  const rolSec = await yazi("🎭┊rol-seç", katKayit, sadeceKayitsiz);
+
+  // İSLAMİ (Sohbetin üstünde)
+  const katIslami = await kategori("🕌 ┊ İSLAMİ", gizli);
+  const kurallar = await yazi("📜┊kurallar", katIslami, sadeceOku);
+  const ayet = await yazi("📖┊ayet", katIslami, sadeceOku);
+  const gunlukVideo = await yazi("🎬┊günlük-video", katIslami, sadeceOku);
+  const soruCevap = await yazi("❓┊soru-cevap", katIslami, gizli);
+  await ses("📖 ┊ Kur'an 7/24", katIslami);
+  await ses("🤲 ┊ Zikir", katIslami);
+
+  // SOHBET
+  const katSohbet = await kategori("💬 ┊ SOHBET", gizli);
+  await yazi("💬┊sohbet", katSohbet, gizli);
+  await yazi("🖼️┊medya", katSohbet, gizli);
+  await ses("🔊 ┊ Sohbet", katSohbet);
+  await ses("🔊 ┊ Sohbet 2", katSohbet);
+
+  // Kanal mesajları
+  await kayitOl.send("**Esselamu aleykum!**\nSunucuya hoş geldin. Kayıt olmak için **rol-seç** kanalından mezhebini ve cinsiyetini seç. İkisini de seçince kanallar açılır.");
+  await rolSec.send({
+    content: "**Mezhebini seç:**",
+    components: [{ type: 1, components: [
+      { type: 2, style: 3, label: "Sünni", custom_id: "mezhep_Sünni" },
+      { type: 2, style: 3, label: "Şii", custom_id: "mezhep_Şii" },
+    ]}],
+  });
+  await rolSec.send({
+    content: "**Cinsiyetini seç:**",
+    components: [{ type: 1, components: [
+      { type: 2, style: 1, label: "Erkek", custom_id: "cinsiyet_Erkek" },
+      { type: 2, style: 4, label: "Kadın", custom_id: "cinsiyet_Kadın" },
+    ]}],
+  });
+  await kurallar.send("**📜 KURALLAR**\n1. Küfür, hakaret ve mezhep kavgası yasaktır.\n2. Sünni ve Şii kardeştir, fitne çıkaran atılır.\n3. +18, panel, infaz ve kişisel bilgi paylaşmak yasaktır.\n4. Reklam sadece yöneticiden izinle.\n5. Herkese saygılı ol, burası Allah rızası için kuruldu.");
+  await ayet.send("**📖 Günün Ayeti**\nHer gün buraya bir ayet atılacak inşallah.");
+  await gunlukVideo.send("**🎬 Günün Videosu**\nHer gün buraya İslami bir video/edit atılacak inşallah.");
+  await soruCevap.send("**❓ Soru sorarken mezhebini belirt:** Sünni misin, Şii misin? Ona göre cevap verilsin, kavga çıkmasın.");
 });
 
-const token = process.env.DISCORD_TOKEN;
-if (!token) {
-  console.error('HATA: DISCORD_TOKEN ortam değişkeni bulunamadı!');
-} else {
-  client.login(token);
-}
+// Yeni gelen Kayıtsız rolü alır
+client.on("guildMemberAdd", async (uye) => {
+  const rol = uye.guild.roles.cache.find(r => r.name === "Kayıtsız");
+  if (rol) await uye.roles.add(rol).catch(() => {});
+});
 
-const PORT = process.env.PORT || 3000;
-http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('313 aktif!');
-}).listen(PORT, () => {
-  console.log(`HTTP sunucusu ${PORT} portunda çalışıyor.`);
+// Rol seçme butonları
+client.on("interactionCreate", async (interaction) => {
+  if (!interaction.isButton()) return;
+  const [tur, isim] = interaction.customId.split("_");
+  if (tur !== "mezhep" && tur !== "cinsiyet") return;
+
+  const uye = interaction.member;
+  const rol = interaction.guild.roles.cache.find(r => r.name === isim);
+  if (!rol) return interaction.reply({ content: "Rol bulunamadı.", ephemeral: true });
+
+  // Aynı gruptaki eski rolü kaldır
+  const grup = tur === "mezhep" ? ["Sünni", "Şii"] : ["Kadın", "Erkek"];
+  for (const eskiIsim of grup) {
+    const eski = interaction.guild.roles.cache.find(r => r.name === eskiIsim);
+    if (eski && uye.roles.cache.has(eski.id)) await uye.roles.remove(eski);
+  }
+  await uye.roles.add(rol);
+
+  // İkisi de seçildiyse kaydı tamamla
+  const mezhepVar = ["Sünni", "Şii"].some(i => uye.roles.cache.some(r => r.name === i) || i === isim);
+  const cinsiyetVar = ["Kadın", "Erkek"].some(i => uye.roles.cache.some(r => r.name === i) || i === isim);
+  if (mezhepVar && cinsiyetVar) {
+    const kayitsiz = interaction.guild.roles.cache.find(r => r.name === "Kayıtsız");
+    if (kayitsiz) await uye.roles.remove(kayitsiz).catch(() => {});
+    return interaction.reply({ content: "✅ Kaydın tamamlandı, kanallar açıldı. Hoş geldin!", ephemeral: true });
+  }
+  return interaction.reply({ content: `✅ ${isim} rolü verildi. Diğerini de seç.`, ephemeral: true });
 });
