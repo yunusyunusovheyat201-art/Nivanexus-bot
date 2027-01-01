@@ -1,7 +1,19 @@
-// ===== ŞABLON KURMA KODU =====
-// Komut: .sablonkur
-// Tüm kanalları siler, rollere dokunmaz, şablonu kurar
+const { Client, GatewayIntentBits } = require("discord.js");
 
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers,
+  ],
+});
+
+client.once("ready", () => {
+  console.log(`Bot çalışıyor: ${client.user.tag}`);
+});
+
+// Şablon kurma komutu: .sablonkur
 client.on("messageCreate", async (message) => {
   if (message.author.bot || !message.guild) return;
   if (message.content !== ".sablonkur") return;
@@ -10,7 +22,6 @@ client.on("messageCreate", async (message) => {
 
   const sunucu = message.guild;
 
-  // Roller (varsa dokunmaz, yoksa oluşturur)
   async function rolBulVeyaOlustur(isim, renk) {
     let rol = sunucu.roles.cache.find(r => r.name === isim);
     if (!rol) rol = await sunucu.roles.create({ name: isim, color: renk });
@@ -22,24 +33,21 @@ client.on("messageCreate", async (message) => {
   await rolBulVeyaOlustur("Kadın", 0xe91e63);
   await rolBulVeyaOlustur("Erkek", 0x3498db);
 
-  // Tüm kanalları sil
   for (const kanal of [...sunucu.channels.cache.values()]) {
     await kanal.delete().catch(() => {});
   }
 
   const herkes = sunucu.roles.everyone.id;
-  // Kayıtsız göremez, kayıtlı görür
   const gizli = [
     { id: herkes, deny: ["ViewChannel"] },
     { id: kayitsiz.id, deny: ["ViewChannel"] },
   ];
-  // Sadece kayıtsız görür
   const sadeceKayitsiz = [
     { id: herkes, deny: ["ViewChannel"] },
     { id: kayitsiz.id, allow: ["ViewChannel", "ReadMessageHistory"], deny: ["SendMessages"] },
   ];
   const sadeceOku = [
-    ...gizli,
+    { id: kayitsiz.id, deny: ["ViewChannel"] },
     { id: herkes, allow: ["ViewChannel"], deny: ["SendMessages"] },
   ];
 
@@ -53,12 +61,10 @@ client.on("messageCreate", async (message) => {
     return sunucu.channels.create({ name: isim, type: 2, parent: kat.id, permissionOverwrites: gizli, bitrate: 96000 });
   }
 
-  // KAYIT
   const katKayit = await kategori("📝 ┊ KAYIT", sadeceKayitsiz);
   const kayitOl = await yazi("📝┊kayıt-ol", katKayit, sadeceKayitsiz);
   const rolSec = await yazi("🎭┊rol-seç", katKayit, sadeceKayitsiz);
 
-  // İSLAMİ (Sohbetin üstünde)
   const katIslami = await kategori("🕌 ┊ İSLAMİ", gizli);
   const kurallar = await yazi("📜┊kurallar", katIslami, sadeceOku);
   const ayet = await yazi("📖┊ayet", katIslami, sadeceOku);
@@ -67,14 +73,12 @@ client.on("messageCreate", async (message) => {
   await ses("📖 ┊ Kur'an 7/24", katIslami);
   await ses("🤲 ┊ Zikir", katIslami);
 
-  // SOHBET
   const katSohbet = await kategori("💬 ┊ SOHBET", gizli);
   await yazi("💬┊sohbet", katSohbet, gizli);
   await yazi("🖼️┊medya", katSohbet, gizli);
   await ses("🔊 ┊ Sohbet", katSohbet);
   await ses("🔊 ┊ Sohbet 2", katSohbet);
 
-  // Kanal mesajları
   await kayitOl.send("**Esselamu aleykum!**\nSunucuya hoş geldin. Kayıt olmak için **rol-seç** kanalından mezhebini ve cinsiyetini seç. İkisini de seçince kanallar açılır.");
   await rolSec.send({
     content: "**Mezhebini seç:**",
@@ -90,13 +94,13 @@ client.on("messageCreate", async (message) => {
       { type: 2, style: 4, label: "Kadın", custom_id: "cinsiyet_Kadın" },
     ]}],
   });
-  await kurallar.send("**📜 KURALLAR**\n1. Küfür, hakaret ve mezhep kavgası yasaktır.\n2. Sünni ve Şii kardeştir, fitne çıkaran atılır.\n3. +18, panel, infaz ve kişisel bilgi paylaşmak yasaktır.\n4. Reklam sadece yöneticiden izinle.\n5. Herkese saygılı ol, burası Allah rızası için kuruldu.");
+  await kurallar.send("**📜 KURALLAR**\n1. Küfür, hakaret ve mezhep kavgası yasaktır.\n2. Sünni ve Şii kardeştir, fitne çıkaran atılır.\n3. +18, panel, ifşa ve kişisel bilgi paylaşmak yasaktır.\n4. Reklam sadece yöneticiden izinle yapılır.\n5. Herkese saygılı ol, burası Allah rızası için kuruldu.");
   await ayet.send("**📖 Günün Ayeti**\nHer gün buraya bir ayet atılacak inşallah.");
   await gunlukVideo.send("**🎬 Günün Videosu**\nHer gün buraya İslami bir video/edit atılacak inşallah.");
   await soruCevap.send("**❓ Soru sorarken mezhebini belirt:** Sünni misin, Şii misin? Ona göre cevap verilsin, kavga çıkmasın.");
 });
 
-// Yeni gelen Kayıtsız rolü alır
+// Yeni gelen üyeye Kayıtsız rolü verilir
 client.on("guildMemberAdd", async (uye) => {
   const rol = uye.guild.roles.cache.find(r => r.name === "Kayıtsız");
   if (rol) await uye.roles.add(rol).catch(() => {});
@@ -112,7 +116,6 @@ client.on("interactionCreate", async (interaction) => {
   const rol = interaction.guild.roles.cache.find(r => r.name === isim);
   if (!rol) return interaction.reply({ content: "Rol bulunamadı.", ephemeral: true });
 
-  // Aynı gruptaki eski rolü kaldır
   const grup = tur === "mezhep" ? ["Sünni", "Şii"] : ["Kadın", "Erkek"];
   for (const eskiIsim of grup) {
     const eski = interaction.guild.roles.cache.find(r => r.name === eskiIsim);
@@ -120,7 +123,6 @@ client.on("interactionCreate", async (interaction) => {
   }
   await uye.roles.add(rol);
 
-  // İkisi de seçildiyse kaydı tamamla
   const mezhepVar = ["Sünni", "Şii"].some(i => uye.roles.cache.some(r => r.name === i) || i === isim);
   const cinsiyetVar = ["Kadın", "Erkek"].some(i => uye.roles.cache.some(r => r.name === i) || i === isim);
   if (mezhepVar && cinsiyetVar) {
@@ -130,3 +132,5 @@ client.on("interactionCreate", async (interaction) => {
   }
   return interaction.reply({ content: `✅ ${isim} rolü verildi. Diğerini de seç.`, ephemeral: true });
 });
+
+client.login(process.env.TOKEN);
